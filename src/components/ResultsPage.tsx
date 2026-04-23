@@ -8,10 +8,12 @@ interface ResultsPageProps {
   onBack: () => void;
   checkoutUrl?: string;
   fullPrice?: number;
+  matchedAmount?: number;
+  calculatedIncome?: number;
   urlParams?: string;
 }
 
-export default function ResultsPage({ formData, checkoutUrl, fullPrice, urlParams }: ResultsPageProps) {
+export default function ResultsPage({ formData, checkoutUrl, fullPrice, matchedAmount, calculatedIncome, urlParams }: ResultsPageProps) {
   const finalCheckoutUrl = checkoutUrl && urlParams ? `${checkoutUrl}${urlParams}` : checkoutUrl;
 
   const handleComprar = () => {

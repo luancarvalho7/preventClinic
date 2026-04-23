@@ -17,6 +17,7 @@ export default function ConsultorForm({ onContinue, onBack, canGoBack, formData,
   const [error, setError] = useState('');
 
   const DEFAULT_CONSULTOR_ID = '4341233c-ac93-476c-9842-a1855691c00b';
+  const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
   useEffect(() => {
     const fetchConsultores = async () => {
@@ -24,7 +25,7 @@ export default function ConsultorForm({ onContinue, onBack, canGoBack, formData,
         const urlParams = new URLSearchParams(window.location.search);
         const consultorCode = urlParams.get('c');
 
-        let url = 'https://n8nsemfila.iatom.site/webhook/getConsultores';
+        let url = `${API_BASE_URL}/lead-capture/consultants`;
         if (consultorCode) {
           url += `?c=${encodeURIComponent(consultorCode)}`;
         }
@@ -35,25 +36,16 @@ export default function ConsultorForm({ onContinue, onBack, canGoBack, formData,
           throw new Error('Failed to fetch');
         }
 
-        let data = await response.json();
+        const data: Consultor[] = await response.json();
 
-        if (Array.isArray(data) && data.length > 0) {
-          data = data[0];
-        }
-
-        if (consultorCode && data.found === true && data.consultantId) {
-          onContinue({ consultorId: data.consultantId });
+        if (consultorCode && data.length === 1) {
+          onContinue({ consultorId: data[0].id });
           return;
         }
 
-        if (data.response && Array.isArray(data.response)) {
-          const consultoresList = data.response;
-          if (consultoresList.length > 0) {
-            setConsultores(consultoresList);
-            setLoading(false);
-          } else {
-            onContinue({ consultorId: DEFAULT_CONSULTOR_ID });
-          }
+        if (data.length > 0) {
+          setConsultores(data);
+          setLoading(false);
         } else {
           onContinue({ consultorId: DEFAULT_CONSULTOR_ID });
         }
@@ -119,18 +111,16 @@ export default function ConsultorForm({ onContinue, onBack, canGoBack, formData,
                   type="button"
                   id="consultor"
                   onClick={() => setIsOpen(!isOpen)}
-                  className={`w-full px-4 py-3 text-lg border-2 rounded-lg transition-colors focus:outline-none flex items-center justify-between ${
-                    !selectedConsultor ? 'text-slate-400' : 'text-slate-900'
-                  } border-slate-200 focus:border-slate-900`}
+                  className={`w-full px-4 py-3 text-lg border-2 rounded-lg transition-colors focus:outline-none flex items-center justify-between ${!selectedConsultor ? 'text-slate-400' : 'text-slate-900'
+                    } border-slate-200 focus:border-slate-900`}
                 >
                   <span className="flex items-center gap-3">
                     <User className="w-5 h-5" />
                     {selectedConsultorName}
                   </span>
                   <ChevronDown
-                    className={`w-5 h-5 transition-transform duration-200 ${
-                      isOpen ? 'transform rotate-180' : ''
-                    }`}
+                    className={`w-5 h-5 transition-transform duration-200 ${isOpen ? 'transform rotate-180' : ''
+                      }`}
                   />
                 </button>
 
@@ -146,17 +136,15 @@ export default function ConsultorForm({ onContinue, onBack, canGoBack, formData,
                             setIsOpen(false);
                             setError('');
                           }}
-                          className={`w-full px-4 py-3 text-left hover:bg-slate-50 transition-colors duration-150 flex items-center gap-3 ${
-                            selectedConsultor === consultor.id
+                          className={`w-full px-4 py-3 text-left hover:bg-slate-50 transition-colors duration-150 flex items-center gap-3 ${selectedConsultor === consultor.id
                               ? 'bg-slate-100 font-medium'
                               : ''
-                          }`}
+                            }`}
                         >
-                          <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${
-                            selectedConsultor === consultor.id
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${selectedConsultor === consultor.id
                               ? 'bg-slate-900'
                               : 'bg-slate-400'
-                          }`}>
+                            }`}>
                             {consultor.name.charAt(0).toUpperCase()}
                           </div>
                           <span className="text-lg">{consultor.name}</span>
@@ -179,11 +167,10 @@ export default function ConsultorForm({ onContinue, onBack, canGoBack, formData,
               type="submit"
               form="consultor-form"
               disabled={!isValid}
-              className={`w-full py-4 text-white rounded-full transition-colors duration-200 font-medium text-lg shadow-md ${
-                isValid
+              className={`w-full py-4 text-white rounded-full transition-colors duration-200 font-medium text-lg shadow-md ${isValid
                   ? 'bg-blue-600 hover:bg-blue-700 hover:shadow-lg cursor-pointer'
                   : 'bg-black cursor-not-allowed'
-              }`}
+                }`}
             >
               Continuar
             </button>
