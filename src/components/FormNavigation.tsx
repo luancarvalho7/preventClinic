@@ -2,13 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { FormData } from '../types/form';
 import { formConfig, findStepById, getFirstStep } from '../formConfig';
 import ResultsPage from './ResultsPage';
+import { Loader } from 'lucide-react';
 
 // sessionStorage key for form data
 const FORM_DATA_STORAGE_KEY = 'prevent-quiz-responses';
 const URL_PARAMS_STORAGE_KEY = 'prevent-quiz-url-params';
 
-// Webhook URL for form submissions
-const WEBHOOK_URL = 'https://n8nsemfila.iatom.site/webhook/finishFinanceForm';
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 // Helper functions for sessionStorage
 const saveFormDataToStorage = (data: FormData) => {
@@ -60,8 +60,12 @@ export default function FormNavigation() {
   const [currentStepId, setCurrentStepId] = useState<string>(getFirstStep().id);
   const [history, setHistory] = useState<string[]>([]); // Track visited steps for back navigation
   const [isComplete, setIsComplete] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(false);
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [fullPrice, setFullPrice] = useState<number | null>(null);
+  const [matchedAmount, setMatchedAmount] = useState<number | null>(null);
+  const [calculatedIncome, setCalculatedIncome] = useState<number | null>(null);
   const [urlParams, setUrlParams] = useState<string>(loadUrlParamsFromStorage());
 
   // Dynamic sub-flow state for hormone therapy
@@ -69,7 +73,7 @@ export default function FormNavigation() {
   const [dynamicMedicationQueue, setDynamicMedicationQueue] = useState<string[]>([]);
   const [currentDynamicMedication, setCurrentDynamicMedication] = useState<string | null>(null);
   const [dynamicSubStepIndex, setDynamicSubStepIndex] = useState(0); // 0: HT2, 1: HT3, 2: HT4
-  const [dynamicHistory, setDynamicHistory] = useState<Array<{medication: string, stepIndex: number}>>([]);
+  const [dynamicHistory, setDynamicHistory] = useState<Array<{ medication: string, stepIndex: number }>>([]);
 
   // Development state
   const [showDevNavigation, setShowDevNavigation] = useState(false);
@@ -115,7 +119,7 @@ export default function FormNavigation() {
     return convertedData;
   };
 
-  // Send form data to webhook
+  // Send form data to API
   const sendFormDataToWebhook = async (finalFormData: FormData) => {
     const submittedAt = new Date().toISOString();
     const convertedFormData = convertMonetaryValuesToDecimal(finalFormData);
@@ -127,7 +131,7 @@ export default function FormNavigation() {
     };
 
     try {
-      const response = await fetch(WEBHOOK_URL, {
+      const response = await fetch(`${API_BASE_URL}/lead-capture/submit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -135,22 +139,22 @@ export default function FormNavigation() {
         body: JSON.stringify(payload)
       });
 
-      if (response.ok) {
+      if (response.status === 201) {
         const responseData = await response.json();
-        if (responseData) {
-          if (responseData.checkoutUrl) {
-            setCheckoutUrl(responseData.checkoutUrl);
-          }
-          if (responseData.fullPrice !== undefined) {
-            setFullPrice(responseData.fullPrice);
-          }
-        }
-        console.log('Form data sent successfully to webhook');
+        if (responseData.checkoutUrl) setCheckoutUrl(responseData.checkoutUrl);
+        if (responseData.fullPrice !== undefined) setFullPrice(responseData.fullPrice);
+        if (responseData.matchedAmount !== undefined) setMatchedAmount(responseData.matchedAmount);
+        if (responseData.calculatedIncome !== undefined) setCalculatedIncome(responseData.calculatedIncome);
+        setIsComplete(true);
       } else {
-        console.error('Failed to send form data to webhook:', response.status);
+        console.error('Failed to submit form:', response.status);
+        setSubmitError(true);
       }
     } catch (error) {
-      console.error('Error sending form data to webhook:', error);
+      console.error('Error submitting form:', error);
+      setSubmitError(true);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -188,9 +192,10 @@ export default function FormNavigation() {
         // Initialize dynamic sub-flow
         startDynamicSubFlow(updatedFormData);
       } else if (nextStepId === null) {
-        // Form is complete - send data to webhook
+        // Form is complete - submit and wait for 201
+        setIsSubmitting(true);
+        setSubmitError(false);
         sendFormDataToWebhook(updatedFormData);
-        setIsComplete(true);
       } else {
         // Navigate to next step
         const nextStep = findStepById(nextStepId);
@@ -250,7 +255,7 @@ export default function FormNavigation() {
       } else {
         // All medications processed, end dynamic sub-flow
         setIsDynamicSubFlowActive(false);
-        
+
         // After completing all HT questions, check if female for pregnancy
         if (mergedFormData.sex === 'Female') {
           // Add current state to history and go to pregnancy
@@ -267,7 +272,7 @@ export default function FormNavigation() {
 
   // Handle back navigation
   const handleBack = () => {
-    
+
     if (isComplete) {
       // If we're on the complete screen, go back to last step
       setIsComplete(false);
@@ -298,7 +303,7 @@ export default function FormNavigation() {
       // Go back within dynamic sub-flow
       const newDynamicHistory = [...dynamicHistory];
       const previousDynamicStep = newDynamicHistory.pop();
-      
+
       if (previousDynamicStep) {
         setDynamicHistory(newDynamicHistory);
         setCurrentDynamicMedication(previousDynamicStep.medication);
@@ -311,7 +316,7 @@ export default function FormNavigation() {
       // Get the previous step from history
       const newHistory = [...history];
       const previousStepId = newHistory.pop();
-      
+
       if (previousStepId) {
         setHistory(newHistory);
         setCurrentStepId(previousStepId);
@@ -334,19 +339,19 @@ export default function FormNavigation() {
       setDynamicHistory([]);
       setDynamicMedicationQueue([]);
     }
-    
+
     // Reset completion state
     setIsComplete(false);
-    
+
     // Set new current step
     setCurrentStepId(stepId);
-    
+
     // Clear history for clean navigation
     setHistory([]);
-    
+
     // Save current form data when jumping (for development)
     saveFormDataToStorage(formData);
-    
+
     // Hide the navigation dropdown
     setShowDevNavigation(false);
   };
@@ -361,28 +366,51 @@ export default function FormNavigation() {
     setDynamicHistory([]);
     setIsComplete(false);
     setHistory(['ht1']); // Simulate coming from HT1
-    
+
     // Set mock form data for dynamic steps
     setFormData(prev => ({
       ...prev,
       ht1Medications: [medication],
       hormoneTherapy: 'Yes'
     }));
-    
+
     // Save updated form data
     saveFormDataToStorage({
       ...formData,
       ht1Medications: [medication],
       hormoneTherapy: 'Yes'
     });
-    
+
     setShowDevNavigation(false);
   };
 
   // Render the current step component
   const renderCurrentStep = () => {
+    if (isSubmitting) {
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex flex-col items-center justify-center gap-6">
+          <Loader className="w-12 h-12 text-cyan-400 animate-spin" />
+          <p className="text-slate-300 text-lg">Processando suas respostas...</p>
+        </div>
+      );
+    }
+
+    if (submitError) {
+      return (
+        <div className="min-h-screen bg-gradient-to-br from-slate-900 to-slate-800 flex flex-col items-center justify-center gap-6 px-6">
+          <p className="text-slate-200 text-xl font-semibold text-center">Ocorreu um erro ao enviar o formulário.</p>
+          <button
+            onClick={() => { setSubmitError(false); setIsSubmitting(true); sendFormDataToWebhook(formData); }}
+            className="px-6 py-3 bg-cyan-500 hover:bg-cyan-400 text-white rounded-xl font-medium transition-colors"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      );
+    }
+
     if (isComplete) {
-      return <ResultsPage formData={formData} onBack={handleBack} checkoutUrl={checkoutUrl || undefined} fullPrice={fullPrice || undefined} urlParams={urlParams} />;
+      return <ResultsPage formData={formData} onBack={handleBack} checkoutUrl={checkoutUrl || undefined} fullPrice={fullPrice || undefined} matchedAmount={matchedAmount || undefined} calculatedIncome={calculatedIncome || undefined} urlParams={urlParams} />;
     }
 
     const currentStep = getCurrentStep();
